@@ -73,6 +73,7 @@ window.Game = window.Game || {};
 
         overHost.classList.add("is-open");
         overAt = Date.now();
+        Game.Events.emit("game:shown", detail);
     }
 
     function hideOver() {

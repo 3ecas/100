@@ -9,6 +9,20 @@ window.Game = window.Game || {};
     var on = true;
     var broken = false;
 
+    /* The recorded sounds, by what they are for. They load once the first
+       tap has opened the audio; until one has, the moment goes quiet. */
+    var FILES = {
+        merge1: "merge-1", merge2: "merge-2", merge3: "merge-3",
+        merge4: "merge-4", merge5: "merge-5", merge6: "merge-6",
+        blast: "bomb-explosion", ready: "bomb-ready", aim: "bomb-aim-loop",
+        hundred: "hundred-made", hundredBlast: "hundred-explosion",
+        over: "game-over", score: "score",
+        button: "gui-button", enter: "gui-enter", close: "gui-close"
+    };
+    var buffers = {};
+    var loading = false;
+    var aiming = null;
+
     var SCALE = [
         261.63, 293.66, 329.63, 392.0, 440.0,
         523.25, 587.33, 659.25, 783.99, 880.0,
@@ -31,7 +45,7 @@ window.Game = window.Game || {};
         try {
             ctx = new Ctor();
             master = ctx.createGain();
-            master.gain.value = 0.2;
+            master.gain.value = 1;
             master.connect(ctx.destination);
         } catch (err) {
             broken = true;
@@ -39,6 +53,62 @@ window.Game = window.Game || {};
         }
 
         return ctx;
+    }
+
+    var synthBus = null;
+    function synth() {
+        if (!synthBus) {
+            synthBus = ctx.createGain();
+            synthBus.gain.value = 0.2;
+            synthBus.connect(master);
+        }
+        return synthBus;
+    }
+
+    function load() {
+        if (loading || !ctx || !window.fetch) return;
+        loading = true;
+        Object.keys(FILES).forEach(function (name) {
+            window.fetch("sounds/" + FILES[name] + ".mp3")
+                .then(function (res) { return res.arrayBuffer(); })
+                .then(function (data) {
+                    // the callback form, for older Safari
+                    ctx.decodeAudioData(data, function (buffer) {
+                        buffers[name] = buffer;
+                    }, function () {});
+                })
+                .catch(function () {});
+        });
+    }
+
+    /* a recorded sound; `loop` keeps it going until stop() */
+    function play(name, o) {
+        o = o || {};
+        if (!on || !ensure() || !buffers[name]) return null;
+
+        var src = ctx.createBufferSource();
+        src.buffer = buffers[name];
+        var gain = ctx.createGain();
+        gain.gain.value = o.gain || 1;
+        src.connect(gain);
+        gain.connect(master);
+
+        if (o.loop) {
+            // skip the encoder's silence at either end so the loop is seamless
+            src.loop = true;
+            src.loopStart = 0.03;
+            src.loopEnd = src.buffer.duration - 0.03;
+        }
+        src.start(ctx.currentTime + (o.at || 0), o.loop ? 0.03 : 0);
+        return { src: src, gain: gain };
+    }
+
+    function stop(voice) {
+        if (!voice || !ctx) return;
+        var now = ctx.currentTime;
+        voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+        voice.gain.gain.linearRampToValueAtTime(0, now + 0.12);
+        try { voice.src.stop(now + 0.14); } catch (err) { /* already stopped */ }
     }
 
     function hiss() {
@@ -71,7 +141,7 @@ window.Game = window.Game || {};
         gain.gain.exponentialRampToValueAtTime(0.0001, now + len);
 
         osc.connect(gain);
-        gain.connect(master);
+        gain.connect(synth());
         osc.start(now);
         osc.stop(now + len + 0.03);
     }
@@ -96,22 +166,24 @@ window.Game = window.Game || {};
 
         src.connect(band);
         band.connect(gain);
-        gain.connect(master);
+        gain.connect(synth());
         src.start(now);
         src.stop(now + len);
     }
 
-    function joined(piece, chain, times) {
-        var note = step(chain - 1 + Math.floor(piece.tier / 3));
-        tone({ freq: note, len: 0.15, gain: 0.24 });
-
-        if (piece.tier >= 6) {
-            tone({ freq: note / 4, type: "sine", len: 0.3, gain: 0.2 });
+    /* a merge climbs a sound with each link of the chain, up to the sixth;
+       making the 100 has its own */
+    function joined(piece, chain) {
+        if (piece && piece.id === Game.Pieces.top().id) {
+            play("hundred");
+            return;
         }
+        play("merge" + Math.max(1, Math.min(6, chain)));
+    }
 
-        if (times >= Game.Config.game.chainMost) {
-            tone({ freq: note * 2, at: 0.07, len: 0.14, gain: 0.14, type: "sine" });
-        }
+    function blasted(step) {
+        var top = Game.Pieces.top().id;
+        play(step.took && step.took.indexOf(top) !== -1 ? "hundredBlast" : "blast");
     }
 
     function broke(count) {
@@ -162,17 +234,21 @@ window.Game = window.Game || {};
         });
     }
 
-    function over() {
-        [8, 6, 4, 2].forEach(function (n, i) {
-            tone({ freq: step(n), at: i * 0.15, len: 0.42, gain: 0.2 });
-        });
+    /* the end card: a lost run sounds its end, a won one adds up its score */
+    function over(detail) {
+        play(detail && detail.reason === "won" ? "score" : "over");
     }
 
     function onMerged(detail) {
         var s = detail.step;
 
         if (s.type === "merge") {
-            joined(Game.Pieces.byId(s.piece), s.chain || 1, s.times || 1);
+            joined(Game.Pieces.byId(s.piece), detail.chain || s.chain || 1);
+            return;
+        }
+
+        if (s.type === "blast") {
+            blasted(s);
             return;
         }
 
@@ -204,11 +280,39 @@ window.Game = window.Game || {};
         node.addEventListener("click", function () {
             on = !on;
             Game.Storage.write(KEY, { on: on });
+            if (!on) { stop(aiming); aiming = null; }
             paint();
-            if (on) tone({ freq: step(5), len: 0.16, gain: 0.22 });
+            if (on) play("button");
         });
 
         paint();
+    }
+
+    function tapped(event) {
+        var t = event.target;
+        if (!t || !t.closest || t.closest("[data-sound]")) return;
+
+        if (t.closest("#howSkip, #howShut, #aboutShut") ||
+            (t.id === "about")) return play("close");
+        if (t.closest("#howBtn, #aboutBtn, #over")) return play("enter");
+        if (t.closest(".dial")) return;          // the bomb has its own sounds
+        if (t.closest("button, #how")) play("button");
+    }
+
+    var wasReady = false;
+    function charged(detail) {
+        if (detail.name !== "bomb") return;
+        if (detail.ready && !wasReady) play("ready");
+        wasReady = !!detail.ready;
+    }
+
+    function armed(detail) {
+        if (detail.name === "bomb") {
+            if (!aiming) aiming = play("aim", { loop: true });
+        } else {
+            stop(aiming);
+            aiming = null;
+        }
     }
 
     Game.Sound = {
@@ -220,8 +324,10 @@ window.Game = window.Game || {};
                 window.addEventListener(kind, function () {
                     if (!ensure()) return;
                     if (ctx.state === "suspended") ctx.resume();
+                    load();
                 });
             });
+            document.addEventListener("click", tapped, true);
 
             Game.Events.on("board:merged", onMerged);
             Game.Events.on("board:landed", function (d) {
@@ -231,7 +337,14 @@ window.Game = window.Game || {};
                 fuse(d.step, d.of);
             });
             Game.Events.on("game:found", found);
-            Game.Events.on("game:over", over);
+            Game.Events.on("game:shown", over);
+            Game.Events.on("charge:change", charged);
+            Game.Events.on("charge:armed", armed);
+            Game.Events.on("game:started", function () {
+                stop(aiming);
+                aiming = null;
+                wasReady = false;
+            });
 
             button();
         }

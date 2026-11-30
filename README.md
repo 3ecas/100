@@ -160,6 +160,29 @@ steady, middling strategy, under the settings listed at the top of
 `tools/sim.js`, and reports how far runs climb, how many make the 100, and where the rest die
 (`npm run sim -- 500 base,withinf` for more runs of fewer settings).
 
+## Sound
+
+The recorded sounds are in `sounds/` as MP3s; the WAV masters they were made
+from are in `sounds/source/` and are not shipped. `js/ui/sound.js` plays them:
+
+| File | When |
+| --- | --- |
+| `merge-1` … `merge-6` | a merge, by its place in the chain (the sixth and on use `merge-6`) |
+| `hundred-made` | the 100 is made |
+| `bomb-ready` | the bomb dial fills |
+| `bomb-aim-loop` | looping while the bomb is in hand, until it is placed or put back |
+| `bomb-explosion` | a bomb or a column bomb goes off |
+| `hundred-explosion` | a blast takes the 100 |
+| `score` | the end card of a won run |
+| `game-over` | the end card of a lost run |
+| `gui-enter` | opening how to play or settings, and tapping the end card |
+| `gui-close` | Skip, and closing a card |
+| `gui-button` | any other button, and Next |
+
+A piece landing and the bomb's fuse ticking are still drawn in code. To
+change a sound, replace its MP3 (from a new master:
+`ffmpeg -i master.wav -c:a libmp3lame -b:a 128k sounds/<name>.mp3`).
+
 ## Run it in a browser
 
 ```bash
