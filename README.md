@@ -184,7 +184,7 @@ WAV, since an MP3's lead-in silence would put a hitch in the beat. `js/ui/sound.
 | `gui-close` | Skip, and closing a card |
 | `gui-button` | any other button, and Next |
 
-A piece landing and the bomb's fuse ticking are still drawn in code. To
+A piece landing (a small, low stomp) is drawn in code. To
 change a sound, replace its MP3 (from a new master:
 `ffmpeg -i master.wav -c:a libmp3lame -b:a 128k sounds/<name>.mp3`).
 

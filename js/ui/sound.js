@@ -163,7 +163,7 @@ window.Game = window.Game || {};
         src.buffer = hiss();
 
         var band = ctx.createBiquadFilter();
-        band.type = "bandpass";
+        band.type = o.filter || "bandpass";
         band.frequency.value = o.freq || 900;
         band.Q.value = o.q || 0.9;
 
@@ -214,14 +214,16 @@ window.Game = window.Game || {};
         });
     }
 
+    /* A piece landing: a small stomp, low and soft. A thump that drops in
+       pitch, starting high enough for a phone's speaker to carry it, under
+       a muffled scuff, the foot meeting the floor. Never quite the same
+       twice, and a little heavier when several land at once. */
     function landed(count) {
-        tone({
-            freq: 150,
-            to: 90,
-            type: "sine",
-            len: 0.11,
-            gain: Math.min(0.06 + count * 0.02, 0.16)
-        });
+        var heavy = Math.min(1, 0.7 + count * 0.15);
+        var lean = 0.92 + Math.random() * 0.16;
+        tone({ freq: 125 * lean, to: 46, type: "sine", len: 0.17, gain: 1.4 * heavy });
+        tone({ freq: 250 * lean, to: 90, type: "sine", len: 0.06, gain: 0.3 * heavy });
+        crunch({ filter: "lowpass", freq: 420, q: 0.7, len: 0.05, gain: 0.8 * heavy });
     }
 
     function fuse(at, of) {
