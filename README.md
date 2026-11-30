@@ -171,14 +171,14 @@ WAV, since an MP3's lead-in silence would put a hitch in the beat. `js/ui/sound.
 
 | File | When |
 | --- | --- |
-| `merge-1` … `merge-6` | a merge, by its place in the chain (the sixth and on use `merge-6`) |
-| `hundred-made` | the 100 is made |
+| `merge-1` … `merge-6` | a merge, by its place in the chain (the sixth and on use `merge-6`); making the 100 always uses `merge-6` |
+| `score` | a number made for the first time ever, and the end card of a won run |
+| `column-drop` | a column bomb falling in from the top (from `INFINITY_DROP`: infinity was the piece that fell in before it) |
 | `bomb-ready` | the bomb dial fills |
 | `bomb-aim-loop` | looping while the bomb is in hand, until it is placed or put back |
 | `bomb-fuse-1` … `bomb-fuse-3` (WAV) | looping while a bomb is on the board: slow from when it lands, faster from the next drop, fastest from then until it goes off |
-| `bomb-explosion` | a bomb or a column bomb goes off |
-| `hundred-explosion` | a blast takes the 100 |
-| `score` | the end card of a won run |
+| `bomb-explosion` | a bomb goes off |
+| `column-explosion` | a column bomb goes off (from `INFINITY EXPLOSION`: set off by a merge beside it, as infinity was) |
 | `game-over` | the end card of a lost run |
 | `gui-enter` | opening how to play or settings, and tapping the end card |
 | `gui-close` | Skip, and closing a card |

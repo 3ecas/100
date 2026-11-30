@@ -18,7 +18,7 @@ window.Game = window.Game || {};
         // the fuse stages loop, so they stay WAV: an MP3's lead-in silence
         // would put a hitch in the beat each time round
         fuse1: "bomb-fuse-1.wav", fuse2: "bomb-fuse-2.wav", fuse3: "bomb-fuse-3.wav",
-        hundred: "hundred-made", hundredBlast: "hundred-explosion",
+        columnDrop: "column-drop", columnBlast: "column-explosion",
         over: "game-over", score: "score",
         button: "gui-button", enter: "gui-enter", close: "gui-close"
     };
@@ -179,20 +179,22 @@ window.Game = window.Game || {};
     }
 
     /* a merge climbs a sound with each link of the chain, up to the sixth;
-       making the 100 has its own */
+       the 100, the top of the ladder, always takes the top one */
     function joined(piece, chain) {
-        if (piece && piece.id === Game.Pieces.top().id) {
-            play("hundred");
-            return;
-        }
+        if (piece && piece.id === Game.Pieces.top().id) chain = 6;
         play("merge" + Math.max(1, Math.min(6, chain)));
     }
 
+    /* the bomb booms; the column bomb, which falls in and waits for a merge
+       beside it as infinity once did, goes off with infinity's explosion */
     function blasted(step) {
         stop(ticking);
         ticking = null;
-        var top = Game.Pieces.top().id;
-        play(step.took && step.took.indexOf(top) !== -1 ? "hundredBlast" : "blast");
+        var took = step.took || [];
+        var column = took.indexOf(Game.Pieces.column.id) !== -1;
+        var bomb = took.indexOf(Game.Pieces.bomb.id) !== -1;
+        if (column) play("columnBlast");
+        if (bomb || !column) play("blast");
     }
 
     function broke(count) {
@@ -209,18 +211,6 @@ window.Game = window.Game || {};
     function cashed() {
         [0, 2, 4, 7].forEach(function (n, i) {
             tone({ freq: step(n + 5), at: i * 0.06, len: 0.26, gain: 0.2 });
-        });
-    }
-
-    function found() {
-        [0, 3, 5].forEach(function (n, i) {
-            tone({
-                freq: step(n + 6),
-                at: i * 0.075,
-                len: 0.22,
-                gain: 0.15,
-                type: "sine"
-            });
         });
     }
 
@@ -374,12 +364,17 @@ window.Game = window.Game || {};
 
             Game.Events.on("board:merged", onMerged);
             Game.Events.on("board:landed", function (d) {
+                // a column bomb falling in from the top has its own drop
+                if ((d.fellIn || []).indexOf(Game.Pieces.column.id) !== -1) {
+                    play("columnDrop");
+                    return;
+                }
                 landed(d.count || 1);
             });
             Game.Events.on("board:fuse", function (d) {
                 fuse(d.step, d.of);
             });
-            Game.Events.on("game:found", found);
+            Game.Events.on("game:found", function () { play("score"); });
             Game.Events.on("game:shown", over);
             Game.Events.on("charge:change", charged);
             Game.Events.on("charge:armed", armed);

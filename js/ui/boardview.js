@@ -189,7 +189,7 @@ window.Game = window.Game || {};
         });
     }
 
-    function playFall(moves) {
+    function playFall(moves, board) {
         moves.forEach(function (move) {
             var tile = tiles[move.to];
             var art = tile && tile.querySelector(".tile__art");
@@ -203,15 +203,18 @@ window.Game = window.Game || {};
 
         window.setTimeout(function () {
             var landed = 0;
+            var fellIn = [];
 
             moves.forEach(function (move) {
                 var cell = Game.Board.byId(move.to);
                 if (!cell) return;
                 Game.Effects.land(tiles[move.to], around(cell));
                 landed++;
+                // dropped in from above the board, not settling inside it
+                if (board && move.distance === cell.y + 1) fellIn.push(board[move.to]);
             });
 
-            if (landed) Game.Events.emit("board:landed", { count: landed });
+            if (landed) Game.Events.emit("board:landed", { count: landed, fellIn: fellIn });
         }, FALL_MS - 60);
     }
 
@@ -353,7 +356,7 @@ window.Game = window.Game || {};
 
         if (step.type === "fall") {
             paintBoard(step.board);
-            playFall(step.moves);
+            playFall(step.moves, step.board);
             window.setTimeout(function () {
                 playSteps(steps, index + 1, chain);
             }, FALL_MS);
