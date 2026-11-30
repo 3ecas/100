@@ -15,6 +15,7 @@ window.Game = window.Game || {};
         merge1: "merge-1", merge2: "merge-2", merge3: "merge-3",
         merge4: "merge-4", merge5: "merge-5", merge6: "merge-6",
         blast: "bomb-explosion", ready: "bomb-ready", aim: "bomb-aim-loop",
+        fuse1: "bomb-fuse-1", fuse2: "bomb-fuse-2", fuse3: "bomb-fuse-3",
         hundred: "hundred-made", hundredBlast: "hundred-explosion",
         over: "game-over", score: "score",
         button: "gui-button", enter: "gui-enter", close: "gui-close"
@@ -22,6 +23,8 @@ window.Game = window.Game || {};
     var buffers = {};
     var loading = false;
     var aiming = null;
+    var ticking = null;       // the fuse stage sounding now
+    var lastTick = "";        // which bomb at which turn last sounded
 
     var SCALE = [
         261.63, 293.66, 329.63, 392.0, 440.0,
@@ -182,6 +185,8 @@ window.Game = window.Game || {};
     }
 
     function blasted(step) {
+        stop(ticking);
+        ticking = null;
         var top = Game.Pieces.top().id;
         play(step.took && step.took.indexOf(top) !== -1 ? "hundredBlast" : "blast");
     }
@@ -299,6 +304,29 @@ window.Game = window.Game || {};
         if (t.closest("button, #how")) play("button");
     }
 
+    /* A bomb on the board ticks once a turn, faster as its fuse burns: the
+       slow stage as it lands, faster on the next drop, the fastest after
+       that until it goes off. With more than one, the nearest to going off. */
+    function fuses() {
+        var bomb = Game.Pieces.bomb.id;
+        var hot = null;
+        Game.Board.cells().forEach(function (cell) {
+            if (cell.piece !== bomb) return;
+            if (!hot || (cell.fuse || 0) > (hot.fuse || 0)) hot = cell;
+        });
+        if (!hot) {
+            lastTick = "";
+            return;
+        }
+        var burnt = hot.fuse || 0;
+        var key = hot.id + ":" + burnt;
+        if (key === lastTick) return;
+        lastTick = key;
+        stop(ticking);
+        // placing it burns the first turn: slow as it lands, then faster
+        ticking = play("fuse" + Math.max(1, Math.min(3, burnt)));
+    }
+
     var wasReady = false;
     function charged(detail) {
         if (detail.name !== "bomb") return;
@@ -340,9 +368,13 @@ window.Game = window.Game || {};
             Game.Events.on("game:shown", over);
             Game.Events.on("charge:change", charged);
             Game.Events.on("charge:armed", armed);
+            Game.Events.on("board:settled", fuses);
             Game.Events.on("game:started", function () {
                 stop(aiming);
                 aiming = null;
+                stop(ticking);
+                ticking = null;
+                lastTick = "";
                 wasReady = false;
             });
 

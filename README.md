@@ -163,7 +163,9 @@ steady, middling strategy, under the settings listed at the top of
 ## Sound
 
 The recorded sounds are in `sounds/` as MP3s; the WAV masters they were made
-from are in `sounds/source/` and are not shipped. `js/ui/sound.js` plays them:
+from are in `sounds/source/` and are not shipped. The bomb's fuse stages and its explosion are
+cut from one master, `BOMB_EXPLOSION.wav`: 0.10–1.62 s, 1.62–2.55 s,
+2.55–3.86 s, and the blast from 3.86 s. `js/ui/sound.js` plays them:
 
 | File | When |
 | --- | --- |
@@ -171,6 +173,7 @@ from are in `sounds/source/` and are not shipped. `js/ui/sound.js` plays them:
 | `hundred-made` | the 100 is made |
 | `bomb-ready` | the bomb dial fills |
 | `bomb-aim-loop` | looping while the bomb is in hand, until it is placed or put back |
+| `bomb-fuse-1` … `bomb-fuse-3` | a bomb on the board ticking, faster each turn: slow as it lands, faster on the next drop, fastest from then until it goes off |
 | `bomb-explosion` | a bomb or a column bomb goes off |
 | `hundred-explosion` | a blast takes the 100 |
 | `score` | the end card of a won run |
