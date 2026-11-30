@@ -15,7 +15,9 @@ window.Game = window.Game || {};
         merge1: "merge-1", merge2: "merge-2", merge3: "merge-3",
         merge4: "merge-4", merge5: "merge-5", merge6: "merge-6",
         blast: "bomb-explosion", ready: "bomb-ready", aim: "bomb-aim-loop",
-        fuse1: "bomb-fuse-1", fuse2: "bomb-fuse-2", fuse3: "bomb-fuse-3",
+        // the fuse stages loop, so they stay WAV: an MP3's lead-in silence
+        // would put a hitch in the beat each time round
+        fuse1: "bomb-fuse-1.wav", fuse2: "bomb-fuse-2.wav", fuse3: "bomb-fuse-3.wav",
         hundred: "hundred-made", hundredBlast: "hundred-explosion",
         over: "game-over", score: "score",
         button: "gui-button", enter: "gui-enter", close: "gui-close"
@@ -72,7 +74,8 @@ window.Game = window.Game || {};
         if (loading || !ctx || !window.fetch) return;
         loading = true;
         Object.keys(FILES).forEach(function (name) {
-            window.fetch("sounds/" + FILES[name] + ".mp3")
+            var file = FILES[name];
+            window.fetch("sounds/" + (file.indexOf(".") === -1 ? file + ".mp3" : file))
                 .then(function (res) { return res.arrayBuffer(); })
                 .then(function (data) {
                     // the callback form, for older Safari
@@ -84,7 +87,8 @@ window.Game = window.Game || {};
         });
     }
 
-    /* a recorded sound; `loop` keeps it going until stop() */
+    /* a recorded sound; `loop` keeps it going until stop(), `trim` skipping
+       that much at either end of each time round (an MP3's padding) */
     function play(name, o) {
         o = o || {};
         if (!on || !ensure() || !buffers[name]) return null;
@@ -96,13 +100,13 @@ window.Game = window.Game || {};
         src.connect(gain);
         gain.connect(master);
 
+        var trim = o.loop ? (o.trim === undefined ? 0.03 : o.trim) : 0;
         if (o.loop) {
-            // skip the encoder's silence at either end so the loop is seamless
             src.loop = true;
-            src.loopStart = 0.03;
-            src.loopEnd = src.buffer.duration - 0.03;
+            src.loopStart = trim;
+            src.loopEnd = src.buffer.duration - trim;
         }
-        src.start(ctx.currentTime + (o.at || 0), o.loop ? 0.03 : 0);
+        src.start(ctx.currentTime + (o.at || 0), trim);
         return { src: src, gain: gain };
     }
 
@@ -285,7 +289,15 @@ window.Game = window.Game || {};
         node.addEventListener("click", function () {
             on = !on;
             Game.Storage.write(KEY, { on: on });
-            if (!on) { stop(aiming); aiming = null; }
+            if (!on) {
+                stop(aiming);
+                aiming = null;
+                stop(ticking);
+                ticking = null;
+                lastTick = "";
+            } else {
+                fuses();
+            }
             paint();
             if (on) play("button");
         });
@@ -304,9 +316,11 @@ window.Game = window.Game || {};
         if (t.closest("button, #how")) play("button");
     }
 
-    /* A bomb on the board ticks once a turn, faster as its fuse burns: the
-       slow stage as it lands, faster on the next drop, the fastest after
-       that until it goes off. With more than one, the nearest to going off. */
+    /* A bomb on the board ticks, faster as its fuse burns: the slow stage
+       loops from when it lands, the faster one from the next drop, the
+       fastest from the drop after until it goes off. With more than one, the
+       nearest to going off. Checked after every move, as soon as the fuse
+       has burnt, so a quick run of drops still steps through every stage. */
     function fuses() {
         var bomb = Game.Pieces.bomb.id;
         var hot = null;
@@ -315,16 +329,17 @@ window.Game = window.Game || {};
             if (!hot || (cell.fuse || 0) > (hot.fuse || 0)) hot = cell;
         });
         if (!hot) {
+            stop(ticking);
+            ticking = null;
             lastTick = "";
             return;
         }
-        var burnt = hot.fuse || 0;
-        var key = hot.id + ":" + burnt;
-        if (key === lastTick) return;
-        lastTick = key;
-        stop(ticking);
         // placing it burns the first turn: slow as it lands, then faster
-        ticking = play("fuse" + Math.max(1, Math.min(3, burnt)));
+        var stage = "fuse" + Math.max(1, Math.min(3, hot.fuse || 0));
+        if (stage === lastTick && ticking) return;
+        lastTick = stage;
+        stop(ticking);
+        ticking = play(stage, { loop: true, trim: 0 });
     }
 
     var wasReady = false;
@@ -368,7 +383,12 @@ window.Game = window.Game || {};
             Game.Events.on("game:shown", over);
             Game.Events.on("charge:change", charged);
             Game.Events.on("charge:armed", armed);
-            Game.Events.on("board:settled", fuses);
+            Game.Events.on("game:placed", fuses);
+            Game.Events.on("game:over", function () {
+                stop(ticking);
+                ticking = null;
+                lastTick = "";
+            });
             Game.Events.on("game:started", function () {
                 stop(aiming);
                 aiming = null;
